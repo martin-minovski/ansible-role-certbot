@@ -1,0 +1,8 @@
+---
+certbot_package: certbot
+python_executable: python3
+python_venv_package: python3-virtualenv
+python_dev_package: python3-devel
+certbot_source_build_deps:
+  - libffi-devel
+  - openssl-devel

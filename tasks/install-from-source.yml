@@ -1,4 +1,9 @@
 ---
+- name: Install source build dependencies.
+  package:
+    name: "{{ ['git', python_venv_package, python_dev_package] + certbot_source_build_deps }}"
+    state: present
+
 - name: Clone Certbot into configured directory.
   git:
     repo: "{{ certbot_repo }}"
@@ -7,11 +12,37 @@
     update: "{{ certbot_keep_updated }}"
     force: true
 
+- name: Create Python virtual environment.
+  command: "{{ python_executable }} -m venv {{ certbot_venv_path }}"
+  args:
+    creates: "{{ certbot_venv_path }}/bin/activate"
+
+- name: Upgrade pip inside the virtualenv.
+  pip:
+    name:
+      - pip
+      - setuptools
+    state: latest
+    virtualenv: "{{ certbot_venv_path }}"
+
+- name: Install certbot from source.
+  pip:
+    name: "{{ certbot_dir }}/certbot"
+    virtualenv: "{{ certbot_venv_path }}"
+
+- name: Install certbot DNS plugins from source.
+  pip:
+    name: "{{ certbot_dir }}/{{ item }}"
+    virtualenv: "{{ certbot_venv_path }}"
+  with_items: "{{ certbot_dns_plugins }}"
+  when: certbot_dns_plugins | length > 0
+
+- name: Symlink certbot into system PATH.
+  file:
+    src: "{{ certbot_venv_path }}/bin/certbot"
+    dest: "{{ certbot_system_install_prefix }}/bin/certbot"
+    state: link
+
 - name: Set Certbot script variable.
   set_fact:
-    certbot_script: "{{ certbot_dir }}/certbot-auto"
-
-- name: Ensure certbot-auto is executable.
-  file:
-    path: "{{ certbot_script }}"
-    mode: 0755
+    certbot_script: "{{ certbot_system_install_prefix }}/bin/certbot"

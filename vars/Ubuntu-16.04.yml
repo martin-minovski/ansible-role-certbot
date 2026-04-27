@@ -1,2 +1,8 @@
 ---
 certbot_package: letsencrypt
+python_executable: python3
+python_venv_package: python3-venv
+python_dev_package: python3-dev
+certbot_source_build_deps:
+  - libffi-dev
+  - libssl-dev

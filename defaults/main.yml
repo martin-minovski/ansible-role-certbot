@@ -11,11 +11,17 @@ certbot_hsts: false
 
 
 # Parameters used when creating new Certbot certs.
-certbot_create_if_missing: false
-certbot_create_method: standalone
+certbot_create_if_missing: true
+certbot_create_method: dns
 certbot_create_extra_args: ""
 certbot_admin_email: email@example.com
 certbot_expand: false
+
+# DNS challenge configuration.
+# Plugin name maps to certbot --dns-<plugin> flag.
+certbot_dns_plugin: cloudflare
+certbot_dns_credentials: /var/lib/cfcreds/cloudflare.ini
+certbot_dns_propagation_seconds: 10
 
 # Default webroot, overwritten by individual per-cert webroot directories
 certbot_webroot: /var/www/letsencrypt
@@ -23,26 +29,40 @@ certbot_webroot: /var/www/letsencrypt
 certbot_certs: []
 # - name: example.com
 #   email: janedoe@example.com
-#   webroot: "/var/www/html/"
 #   domains:
-#     - example1.com
-#     - example2.com
-# - domains:
-#     - example3.com
+#     - example.com
+#     - "*.example.com"
+#   # Per-cert overrides (optional):
+#   # dns_plugin: cloudflare
+#   # dns_credentials: /var/lib/cfcreds/cloudflare.ini
+#   # dns_propagation_seconds: 10
+# - name: other.com
+#   domains:
+#     - other.com
+#   dns_plugin: digitalocean
+#   dns_credentials: /path/to/digitalocean.ini
 
 certbot_create_command: >-
-  {{ certbot_script }} certonly --{{ certbot_create_method  }}
+  {{ certbot_script }} certonly
+  {% if certbot_create_method == 'dns' %}
+  --dns-{{ cert_item.dns_plugin | default(certbot_dns_plugin) }}
+  --dns-{{ cert_item.dns_plugin | default(certbot_dns_plugin) }}-credentials
+  {{ cert_item.dns_credentials | default(certbot_dns_credentials) }}
+  --dns-{{ cert_item.dns_plugin | default(certbot_dns_plugin) }}-propagation-seconds
+  {{ cert_item.dns_propagation_seconds | default(certbot_dns_propagation_seconds) }}
+  {% elif certbot_create_method == 'webroot' %}
+  --webroot --webroot-path {{ cert_item.webroot | default(certbot_webroot) }}
+  {% else %}
+  --{{ certbot_create_method }}
+  {% endif %}
   {{ '--hsts' if certbot_hsts else '' }}
   {{ '--test-cert' if certbot_testmode else '' }}
   --noninteractive --agree-tos
   --email {{ cert_item.email | default(certbot_admin_email) }}
   {{ '--expand' if certbot_expand else '' }}
-  {{ '--webroot-path ' if certbot_create_method == 'webroot'  else '' }}
-  {{ cert_item.webroot | default(certbot_webroot) if certbot_create_method == 'webroot' else '' }}
   {{ certbot_create_extra_args }}
   --cert-name {{ cert_item_name }}
   -d {{ cert_item.domains | join(',') }}
-  {{ '--expand' if certbot_expand else '' }}
   {{ '--pre-hook /etc/letsencrypt/renewal-hooks/pre/stop_services'
     if certbot_create_standalone_stop_services and certbot_create_method == 'standalone'
   else '' }}
@@ -58,13 +78,25 @@ certbot_create_standalone_stop_services:
   # - apache
   # - varnish
 
-# Available options: 'package', 'snap', 'source'.
-certbot_install_method: 'package'
+# Available options: 'package', 'source'.
+certbot_install_method: 'source'
 
 # Source install configuration.
 certbot_repo: https://github.com/certbot/certbot.git
 certbot_version: master
 certbot_keep_updated: true
 
-# Where to put Certbot when installing from source.
+# DNS plugins to install (subdirectory names within the certbot repo).
+# Only used when certbot_install_method == 'source'.
+certbot_dns_plugins:
+  - certbot-dns-cloudflare
+  - certbot-dns-digitalocean
+
 certbot_dir: /opt/certbot
+certbot_venv_path: "{{ certbot_dir }}/venv"
+certbot_system_install_prefix: /usr/local
+
+cert_watch_services:
+  - nginx
+  - postfix
+  - dovecot
